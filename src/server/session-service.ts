@@ -6,9 +6,11 @@ import {
   guardarDocumentoOriginal,
   eliminarDocumentoSesion as eliminarDocumentoStorage,
   eliminarImagenFirma,
+  leerDocumentoSesion,
 } from "@/lib/storage";
 import { generarYGuardarDocumentosFirmados } from "@/server/documento-final-service";
-import type { CrearSesionInput } from "@/lib/validation";
+import { completarActa, faltaHoraTermino, leerMarcadores } from "@/server/acta-service";
+import type { ActualizarHorarioInput, CrearSesionInput } from "@/lib/validation";
 import type {
   DocumentoSesionDto,
   FirmaResumenDto,
@@ -55,6 +57,8 @@ function toDocumentoDto(doc: SessionDocument): DocumentoSesionDto {
     sessionId: doc.sessionId,
     originalName: doc.originalName,
     originalPath: doc.originalPath,
+    completedPath: doc.completedPath,
+    marcadores: leerMarcadores(doc.marcadores),
     signedPath: doc.signedPath,
     orden: doc.orden,
     createdAt: doc.createdAt.toISOString(),
@@ -71,6 +75,7 @@ function toResumenDto(
     expediente: sesion.expediente,
     fechaAudiencia: sesion.fechaAudiencia.toISOString(),
     fechaLeyendaConformidad: sesion.fechaLeyendaConformidad?.toISOString() ?? null,
+    horaTermino: sesion.horaTermino?.toISOString() ?? null,
     sede: sesion.sede,
     modalidad: sesion.modalidad,
     status: sesion.status,
@@ -208,6 +213,7 @@ export async function obtenerSesionPublicaPorToken(
     sede: sesion.sede,
     modalidad: sesion.modalidad,
     status: sesion.status,
+    firmasHabilitadas: !faltaHoraTermino(sesion.documents),
     documentos: sesion.documents.map(toDocumentoDto),
   };
 }
@@ -279,7 +285,7 @@ export async function subirDocumentosSesion(
 
   const sesion = await db.signingSession.findUnique({
     where: { id: sessionId },
-    select: { status: true },
+    select: { status: true, fechaAudiencia: true, horaTermino: true },
   });
   if (!sesion) throw new ReglaDeNegocioError("La sesión no existe.", 404);
   if (sesion.status === "CLOSED") {
@@ -298,8 +304,10 @@ export async function subirDocumentosSesion(
   for (const archivo of archivos) {
     const docId = crypto.randomUUID();
     const stored = await guardarDocumentoOriginal(sessionId, docId, archivo.buffer, archivo.nombre);
+    const acta = await completarActa(sessionId, docId, archivo.buffer, sesion);
     const doc = await db.sessionDocument.create({
       data: {
+        ...acta,
         id: docId,
         sessionId,
         originalName: archivo.nombre,
@@ -337,6 +345,7 @@ export async function eliminarDocumentoSesion(
   if (!doc) throw new ReglaDeNegocioError("El documento no existe.", 404);
 
   await eliminarDocumentoStorage(doc.originalPath);
+  await eliminarDocumentoStorage(doc.completedPath);
   await eliminarDocumentoStorage(doc.signedPath);
   await db.sessionDocument.delete({ where: { id: docId } });
 }
@@ -404,6 +413,99 @@ export async function eliminarFirmaSesion(
       );
     }
   }
+}
+
+/**
+ * Corrige la hora de inicio o registra la de término, y vuelve a completar las
+ * actas con esos datos. Con firmas ya registradas el contenido del acta no
+ * puede cambiar: solo se admite la hora de término que aún estuviera vacía
+ * (p. ej. un documento adjuntado después de las primeras firmas).
+ */
+export async function actualizarHorarioSesion(
+  id: string,
+  input: ActualizarHorarioInput,
+  actor: { id: string; ip: string; userAgent: string },
+): Promise<void> {
+  const { obsoletos, antes, despues } = await db.$transaction(
+    async (tx) => {
+      // Mismo lock que guardarFirma(): nadie firma mientras cambia el acta.
+      await tx.$queryRaw`SELECT id FROM signing_sessions WHERE id = ${id} FOR UPDATE`;
+      const sesion = await tx.signingSession.findUnique({
+        where: { id },
+        include: { documents: true, _count: { select: { signers: true } } },
+      });
+      if (!sesion) throw new ReglaDeNegocioError("La sesión no existe.", 404);
+      if (sesion.status === "CLOSED") {
+        throw new ReglaDeNegocioError("La sesión está cerrada: el horario del acta ya no se puede cambiar.");
+      }
+      if (sesion._count.signers > 0 && (input.fechaAudiencia || sesion.horaTermino)) {
+        throw new ReglaDeNegocioError(
+          "Ya hay firmas registradas: el horario del acta no se puede cambiar.",
+        );
+      }
+
+      const fechaAudiencia = input.fechaAudiencia ?? sesion.fechaAudiencia;
+      const horaTermino = input.horaTermino ?? sesion.horaTermino;
+      if (horaTermino && horaTermino <= fechaAudiencia) {
+        throw new ReglaDeNegocioError(
+          "La hora de término debe ser posterior a la hora de inicio.",
+          400,
+        );
+      }
+
+      // Si la leyenda usaba la fecha de la audiencia por defecto, la acompaña.
+      const leyendaPorDefecto =
+        sesion.fechaLeyendaConformidad?.getTime() === sesion.fechaAudiencia.getTime();
+      await tx.signingSession.update({
+        where: { id },
+        data: {
+          fechaAudiencia,
+          horaTermino,
+          ...(leyendaPorDefecto ? { fechaLeyendaConformidad: fechaAudiencia } : {}),
+        },
+      });
+
+      const anteriores: string[] = [];
+      for (const doc of sesion.documents) {
+        const original = await leerDocumentoSesion(doc.originalPath);
+        const acta = await completarActa(id, doc.id, original, { fechaAudiencia, horaTermino });
+        await tx.sessionDocument.update({ where: { id: doc.id }, data: acta });
+        if (doc.completedPath) anteriores.push(doc.completedPath);
+      }
+      return {
+        obsoletos: anteriores,
+        antes: { fechaAudiencia: sesion.fechaAudiencia, horaTermino: sesion.horaTermino },
+        despues: { fechaAudiencia, horaTermino },
+      };
+    },
+    { timeout: 30_000 },
+  );
+
+  for (const ruta of obsoletos) {
+    await eliminarDocumentoStorage(ruta).catch((error: unknown) => {
+      console.error(`[actualizarHorarioSesion] No se pudo borrar ${ruta}:`, error);
+    });
+  }
+
+  await registrarAuditoria({
+    actorType: "USER",
+    userId: actor.id,
+    action: "SESSION_SCHEDULE_UPDATED",
+    entityType: "SigningSession",
+    entityId: id,
+    ip: actor.ip,
+    userAgent: actor.userAgent,
+    metadata: {
+      antes: {
+        inicio: antes.fechaAudiencia.toISOString(),
+        termino: antes.horaTermino?.toISOString() ?? null,
+      },
+      despues: {
+        inicio: despues.fechaAudiencia.toISOString(),
+        termino: despues.horaTermino?.toISOString() ?? null,
+      },
+    },
+  });
 }
 
 export async function actualizarFechaLeyendaConformidad(

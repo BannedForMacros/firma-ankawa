@@ -16,6 +16,7 @@ export interface SesionResumenDto {
   expediente: string;
   fechaAudiencia: string; // ISO
   fechaLeyendaConformidad: string | null; // ISO
+  horaTermino: string | null; // ISO
   sede: string;
   modalidad: ModalidadAudiencia;
   status: EstadoSesion;
@@ -40,11 +41,32 @@ export interface FirmaResumenDto {
   imageSha256: string;
 }
 
+/** Espacio "XX" detectado en el acta y qué pasó con él. */
+export interface MarcadorActaDto {
+  /** Inicio o término de la audiencia; null si no se pudo determinar. */
+  tipo: "INICIO" | "TERMINO" | null;
+  estado:
+    | "COMPLETADO"
+    /** El acta pide la hora de término y aún no se registró. */
+    | "FALTA_TERMINO"
+    /** El día, mes o año escrito en el acta no es el de la sesión. */
+    | "FECHA_NO_COINCIDE"
+    /** Hay un "XX" que no se supo completar. */
+    | "SIN_RECONOCER"
+    /** No se pudo leer el texto del PDF (p. ej. un escaneo). */
+    | "SIN_TEXTO";
+  /** Texto colocado, p. ej. "17:00 horas del 22 de diciembre de 2026". */
+  valor: string | null;
+}
+
 export interface DocumentoSesionDto {
   id: string;
   sessionId: string;
   originalName: string;
   originalPath: string;
+  /** Copia del original con las horas y fechas "XX" ya completadas. */
+  completedPath: string | null;
+  marcadores: MarcadorActaDto[];
   signedPath: string | null;
   orden: number;
   createdAt: string; // ISO
@@ -68,6 +90,8 @@ export interface SesionPublicaDto {
   sede: string;
   modalidad: ModalidadAudiencia;
   status: EstadoSesion;
+  /** false mientras el acta espere la hora de término. */
+  firmasHabilitadas: boolean;
   documentos: DocumentoSesionDto[];
 }
 

@@ -123,6 +123,21 @@ export async function guardarDocumentoOriginal(
 }
 
 /**
+ * Persiste la copia del acta con sus horas y fechas completadas. El nombre
+ * cambia en cada versión para no pisar la vigente si la operación se revierte.
+ */
+export async function guardarDocumentoCompletado(
+  sessionId: string,
+  docId: string,
+  pdfBuffer: Buffer,
+): Promise<string> {
+  await mkdir(path.join(DOCUMENTS_ROOT, sessionId, docId), { recursive: true });
+  const relativePath = path.join(sessionId, docId, `completado-${Date.now()}.pdf`);
+  await writeFile(path.join(DOCUMENTS_ROOT, relativePath), pdfBuffer);
+  return relativePath;
+}
+
+/**
  * Persiste el PDF firmado de un documento de sesión.
  * Estructura: /storage/documentos/{sessionId}/{docId}/firmado.pdf
  */

@@ -21,7 +21,10 @@ export async function generarYGuardarDocumentosFirmados(
     if (!documento.originalPath) continue;
 
     try {
-      const { buffer } = await generarPlanillaPdf(sessionId, documento.originalPath);
+      const { buffer } = await generarPlanillaPdf(
+        sessionId,
+        documento.completedPath ?? documento.originalPath,
+      );
       const stored = await guardarDocumentoFirmado(sessionId, documento.id, buffer);
 
       await db.sessionDocument.update({

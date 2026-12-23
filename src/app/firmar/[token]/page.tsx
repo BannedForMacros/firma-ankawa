@@ -8,6 +8,7 @@ import { AnkawaLogo } from "@/components/brand/logo";
 import { LogoFondo } from "@/components/brand/logo-fondo";
 import { AlaPoligonal } from "@/components/brand/ala-poligonal";
 import { FlujoFirma } from "@/components/firmar/flujo-firma";
+import { EsperandoActa } from "@/components/firmar/esperando-acta";
 import { SesionCerrada } from "@/components/firmar/sesion-cerrada";
 import { RevisarDocumentos } from "@/components/firmar/revisar-documentos";
 
@@ -26,7 +27,7 @@ function DocumentosAdjuntos({ documentos, status }: { documentos: DocumentoSesio
         const url =
           status === "CLOSED" && doc.signedPath
             ? `/api/documentos/${doc.signedPath}`
-            : `/api/documentos/${doc.originalPath}`;
+            : `/api/documentos/${doc.completedPath ?? doc.originalPath}`;
         return (
           <li
             key={doc.id}
@@ -56,6 +57,7 @@ export default async function FirmarPage({ params }: PageProps) {
     sede: encontrada.sede,
     modalidad: encontrada.modalidad,
     status: encontrada.status,
+    firmasHabilitadas: encontrada.firmasHabilitadas,
     documentos: encontrada.documentos,
   };
 
@@ -119,6 +121,8 @@ export default async function FirmarPage({ params }: PageProps) {
         <div className="mt-4 sm:mt-5">
           {sesion.status === "CLOSED" ? (
             <SesionCerrada sesion={sesion} />
+          ) : !sesion.firmasHabilitadas ? (
+            <EsperandoActa />
           ) : (
             <FlujoFirma sesion={sesion} token={token} />
           )}

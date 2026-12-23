@@ -10,6 +10,21 @@ interface EspacioPagina {
   hasGraphics: boolean;
 }
 
+/** Carga pdf.js con el worker del paquete (evita "fake worker failed" en Node). */
+export async function cargarPdfjs() {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const workerPath = path.join(
+    process.cwd(),
+    "node_modules",
+    "pdfjs-dist",
+    "legacy",
+    "build",
+    "pdf.worker.mjs",
+  );
+  pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+  return pdfjs;
+}
+
 /**
  * Analiza la última página de un PDF y estima cuánto espacio vertical hay
  * disponible debajo del contenido existente.
@@ -29,18 +44,7 @@ export async function calcularEspacioUltimaPagina(
   pdfBuffer: Buffer,
   margenInferior: number,
 ): Promise<EspacioPagina | null> {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  // pdf.js requiere un worker. En Node/Next.js configuramos la ruta al worker
-  // del paquete para evitar el error "fake worker failed".
-  const workerPath = path.join(
-    process.cwd(),
-    "node_modules",
-    "pdfjs-dist",
-    "legacy",
-    "build",
-    "pdf.worker.mjs",
-  );
-  pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+  const pdfjs = await cargarPdfjs();
 
   const pdf = await pdfjs.getDocument({
     data: new Uint8Array(pdfBuffer),

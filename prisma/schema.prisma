@@ -63,6 +63,8 @@ model SigningSession {
   expediente               String
   fechaAudiencia           DateTime
   fechaLeyendaConformidad  DateTime?   @map("fecha_leyenda_conformidad")
+  /// Hora en que terminó la audiencia; la completa el operador si el acta la pide
+  horaTermino              DateTime?   @map("hora_termino")
   sede                     String
   modalidad                Modalidad   @default(PRESENCIAL)
   status SessionStatus @default(OPEN)
@@ -89,6 +91,10 @@ model SessionDocument {
   session      SigningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   originalName String @map("original_name")
   originalPath String @unique @map("original_path")
+  /// Copia del original con las horas y fechas "XX" completadas
+  completedPath String? @map("completed_path")
+  /// Resultado de la detección (MarcadorActaDto[])
+  marcadores   Json?
   signedPath   String? @map("signed_path")
   orden        Int    @default(0)
 

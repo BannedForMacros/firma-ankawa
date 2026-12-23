@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { MarcadoresDocumento } from "@/components/panel/marcadores-documento";
 import { PrevisualizarDocumento } from "@/components/panel/previsualizar-documento";
 
 interface GestionDocumentosProps {
@@ -168,6 +169,18 @@ export function GestionDocumentos({ sesion, abierta, onChange }: GestionDocument
                 Original
               </a>
 
+              {doc.completedPath ? (
+                <a
+                  href={`/api/documentos/${doc.completedPath}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-humo-300 bg-white px-2 text-xs font-medium text-ciruela-700 hover:bg-humo-100"
+                >
+                  <Eye className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  Completado
+                </a>
+              ) : null}
+
               {sesion.status === "CLOSED" && doc.signedPath ? (
                 <a
                   href={`/api/documentos/${doc.signedPath}`}
@@ -202,6 +215,8 @@ export function GestionDocumentos({ sesion, abierta, onChange }: GestionDocument
                 </Button>
               ) : null}
             </div>
+
+            <MarcadoresDocumento marcadores={doc.marcadores} />
           </li>
         ))}
       </ul>

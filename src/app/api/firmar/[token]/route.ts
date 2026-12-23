@@ -49,6 +49,7 @@ export async function GET(
     sede: encontrada.sede,
     modalidad: encontrada.modalidad,
     status: encontrada.status,
+    firmasHabilitadas: encontrada.firmasHabilitadas,
     documentos: encontrada.documentos,
   };
 

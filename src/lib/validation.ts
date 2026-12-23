@@ -25,6 +25,15 @@ export const crearSesionSchema = z.object({
   modalidad: z.enum(["PRESENCIAL", "VIRTUAL", "MIXTA"]),
 });
 
+export const actualizarHorarioSchema = z
+  .object({
+    fechaAudiencia: z.coerce.date({ message: "Ingrese una fecha y hora válidas." }).optional(),
+    horaTermino: z.coerce.date({ message: "Ingrese una fecha y hora válidas." }).optional(),
+  })
+  .refine((v) => v.fechaAudiencia !== undefined || v.horaTermino !== undefined, {
+    message: "Indique la hora de inicio o de término.",
+  });
+
 export const consultaIdentidadSchema = z.discriminatedUnion("docType", [
   z.object({ docType: z.literal("DNI"), docNumber: dniSchema }),
   z.object({ docType: z.literal("RUC"), docNumber: rucSchema }),
@@ -96,6 +105,7 @@ export const actualizarCatalogoItemSchema = z.object({
 });
 
 export type CrearSesionInput = z.infer<typeof crearSesionSchema>;
+export type ActualizarHorarioInput = z.infer<typeof actualizarHorarioSchema>;
 export type GuardarFirmaInput = z.infer<typeof guardarFirmaSchema>;
 export type ConsultaIdentidadInput = z.infer<typeof consultaIdentidadSchema>;
 export type CatalogoItemInput = z.infer<typeof catalogoItemSchema>;

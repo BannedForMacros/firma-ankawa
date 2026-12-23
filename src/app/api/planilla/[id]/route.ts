@@ -32,12 +32,12 @@ export async function GET(
   if (documentoId) {
     const documento = await db.sessionDocument.findFirst({
       where: { id: documentoId, sessionId: id },
-      select: { originalPath: true },
+      select: { originalPath: true, completedPath: true },
     });
     if (!documento) {
       return NextResponse.json({ error: "El documento no existe en esta sesión." }, { status: 404 });
     }
-    documentoOriginalPath = documento.originalPath;
+    documentoOriginalPath = documento.completedPath ?? documento.originalPath;
   }
 
   try {

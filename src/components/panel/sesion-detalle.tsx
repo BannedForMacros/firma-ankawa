@@ -17,6 +17,7 @@ import { SignerCard } from "@/components/panel/signer-card";
 import { CerrarSesionDialog } from "@/components/panel/cerrar-sesion-dialog";
 import { EliminarFirmaDialog } from "@/components/panel/eliminar-firma-dialog";
 import { useSesionEnVivo } from "@/components/panel/use-sesion-en-vivo";
+import { HorarioActa } from "@/components/panel/horario-acta";
 import { GestionDocumentos } from "@/components/panel/gestion-documentos";
 
 interface SesionDetalleProps {
@@ -280,6 +281,8 @@ export function SesionDetalle({ inicial, qrUrl }: SesionDetalleProps) {
             </CardHeader>
 
             <CardContent className="space-y-5">
+              <HorarioActa sesion={sesion} onChange={refetch} />
+
               {/* Documentos a firmar */}
               <GestionDocumentos sesion={sesion} abierta={abierta} onChange={refetch} />
 

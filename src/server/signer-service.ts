@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { sha256Hex } from "@/lib/crypto";
 import { guardarImagenFirma } from "@/lib/storage";
 import { registrarAuditoria } from "@/lib/audit";
+import { faltaHoraTermino } from "@/server/acta-service";
 import { ReglaDeNegocioError } from "@/server/session-service";
 import type { GuardarFirmaInput } from "@/lib/validation";
 
@@ -96,6 +97,16 @@ export async function guardarFirma(
         throw new ReglaDeNegocioError(
           "La sesión de firmas fue cerrada. Ya no es posible firmar.",
           423,
+        );
+      }
+
+      const documentos = await tx.sessionDocument.findMany({
+        where: { sessionId: sesion.id },
+        select: { marcadores: true },
+      });
+      if (faltaHoraTermino(documentos)) {
+        throw new ReglaDeNegocioError(
+          "Las firmas aún no están habilitadas: falta registrar la hora de término en el acta.",
         );
       }
 
