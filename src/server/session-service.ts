@@ -467,6 +467,8 @@ export async function actualizarHorarioSesion(
 
       const anteriores: string[] = [];
       for (const doc of sesion.documents) {
+        // Lo ya firmado no se toca: solo se completa el acta que espera el término.
+        if (sesion._count.signers > 0 && !faltaHoraTermino([doc])) continue;
         const original = await leerDocumentoSesion(doc.originalPath);
         const acta = await completarActa(id, doc.id, original, { fechaAudiencia, horaTermino });
         await tx.sessionDocument.update({ where: { id: doc.id }, data: acta });

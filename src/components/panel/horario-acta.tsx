@@ -75,7 +75,7 @@ export function HorarioActa({ sesion, onChange }: HorarioActaProps) {
       campo: "horaTermino",
       titulo: "Término",
       accion: sesion.horaTermino ? "Corregir" : "Registrar hora de término",
-      editable: abierta && (!conFirmas || !sesion.horaTermino),
+      editable: abierta && (!conFirmas || (faltaTermino && !sesion.horaTermino)),
     },
   ];
 
